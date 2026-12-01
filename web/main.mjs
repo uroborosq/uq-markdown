@@ -144,6 +144,17 @@ function rewriteLocalImages(root, dir) {
   }
 }
 
+// The diagram being drag-panned, if any: { move(e), end() }. A drag must keep
+// following the pointer outside its <pre>, which needs window listeners — but
+// diagrams are rebuilt on every update, so per-diagram window listeners would
+// pile up (each pinning a detached <pre>). One pair, routed through this, instead.
+let activeDrag = null;
+window.addEventListener('mousemove', (e) => activeDrag?.move(e));
+window.addEventListener('mouseup', () => {
+  activeDrag?.end();
+  activeDrag = null;
+});
+
 // Lightweight wheel-zoom + drag-pan for (often large) ELK diagrams.
 function makeZoomable(pre) {
   const svg = pre.querySelector('svg');
@@ -173,24 +184,20 @@ function makeZoomable(pre) {
     },
     { passive: false },
   );
-  let dragging = false;
-  let sx = 0;
-  let sy = 0;
   pre.addEventListener('mousedown', (e) => {
-    dragging = true;
-    sx = e.clientX - tx;
-    sy = e.clientY - ty;
+    const sx = e.clientX - tx;
+    const sy = e.clientY - ty;
     pre.classList.add('dragging');
-  });
-  window.addEventListener('mousemove', (e) => {
-    if (!dragging) return;
-    tx = e.clientX - sx;
-    ty = e.clientY - sy;
-    apply();
-  });
-  window.addEventListener('mouseup', () => {
-    dragging = false;
-    pre.classList.remove('dragging');
+    activeDrag = {
+      move(ev) {
+        tx = ev.clientX - sx;
+        ty = ev.clientY - sy;
+        apply();
+      },
+      end() {
+        pre.classList.remove('dragging');
+      },
+    };
   });
   pre.addEventListener('dblclick', () => {
     scale = 1;
