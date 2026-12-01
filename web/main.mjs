@@ -239,6 +239,17 @@ document.addEventListener(
   true,
 );
 
+// Put a rendered SVG into its <pre>. Every path that shows a diagram — cache
+// hit, the last good render bridging an edit, a fresh render — must go through
+// here: makeZoomable also lifts mermaid's inline max-width, so skipping it on
+// one path draws the same diagram at a different size and it jumps on every
+// keystroke.
+function showDiagram(pre, svg) {
+  pre.innerHTML = svg;
+  pre.setAttribute('data-processed', 'true');
+  makeZoomable(pre);
+}
+
 // Show why a diagram failed to render, in a box right under it. The box is
 // rebuilt with the rest of #content on every update, so there is nothing to
 // clear once the source becomes valid.
@@ -293,18 +304,13 @@ async function render(update) {
     const line = pre.getAttribute('data-source-line') || '';
     const cached = mermaidSvgCache.get(src);
     if (cached !== undefined) {
-      pre.innerHTML = cached;
-      pre.setAttribute('data-processed', 'true');
+      showDiagram(pre, cached);
       mermaidLastByLine.set(line, cached);
-      makeZoomable(pre);
     } else {
       // Bridge the edit: show the previous good render for this slot so the page
       // doesn't collapse while the new source renders in the background.
       const prev = mermaidLastByLine.get(line);
-      if (prev !== undefined) {
-        pre.innerHTML = prev;
-        pre.setAttribute('data-processed', 'true');
-      }
+      if (prev !== undefined) showDiagram(pre, prev);
       const knownError = mermaidErrCache.get(src);
       if (knownError !== undefined) showMermaidError(pre, knownError, src, line);
       else toRender.push({ pre, src, line });
@@ -327,12 +333,10 @@ async function render(update) {
       continue;
     }
     if (token !== renderToken) return; // a newer update superseded us
-    pre.innerHTML = rendered.svg;
+    showDiagram(pre, rendered.svg);
     rendered.bindFunctions?.(pre);
-    pre.setAttribute('data-processed', 'true');
     mermaidSvgCache.set(src, rendered.svg);
     mermaidLastByLine.set(line, rendered.svg);
-    makeZoomable(pre);
   }
   // Bound the cache: editing a diagram churns keys, and SVG strings are large.
   while (mermaidSvgCache.size > 64) {
